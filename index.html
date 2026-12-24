@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KlaimPintar RS — Demo Verifikasi & Telaah Pending BPJS</title>
+  <title>KlaimPintar RS — Verifikasi &amp; Telaah Pending BPJS</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -26,6 +27,79 @@
     <span id="toast-msg">Berhasil</span>
   </div>
 
+  <!-- Modal: File Preview (PDF / Image) -->
+  <div id="preview-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="file-text" class="w-4 h-4 text-teal-600 shrink-0"></i>
+          <span id="preview-modal-title" class="text-sm font-semibold text-slate-900 truncate">Pratinjau Dokumen</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="preview-modal-download" href="#" download class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh
+          </a>
+          <button id="preview-modal-close" type="button" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="preview-modal-body" class="flex-1 bg-slate-100 overflow-auto flex items-center justify-center p-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah SEP Manual -->
+  <div id="add-sep-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">Tambah Klaim Pending Manual</h3>
+        <button id="add-sep-close" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="add-sep-form" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nomor SEP *</label>
+            <input name="sep" required placeholder="Contoh: 0123R0011226V000101" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nama / Inisial Pasien</label>
+            <input name="pasien" placeholder="Contoh: Tn. A. H." class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Diagnosis / ICD-10</label>
+            <input name="icd10" placeholder="Contoh: J18.9 — Pneumonia" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Tarif INA-CBG (Rp)</label>
+            <input name="tarif" type="number" min="0" placeholder="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Kode INA-CBG</label>
+            <input name="inacbg" placeholder="Contoh: J-4-16-II" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Pelayanan / Kelas</label>
+            <input name="poli" placeholder="Contoh: Rawat Inap — Kelas 2" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Catatan Pending BPJS *</label>
+          <textarea name="alasanPending" required rows="3" placeholder="Tuliskan alasan pending / konfirmasi dari BPJS Kesehatan..." class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" id="add-sep-cancel" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700">Simpan Klaim</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Top Navbar -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -35,7 +109,7 @@
         </div>
         <div class="min-w-0">
           <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">KlaimPintar RS</h1>
-          <p class="text-[11px] text-slate-500 truncate">Demo Verifikasi &amp; Telaah Pending BPJS (Data Simulasi)</p>
+          <p class="text-[11px] text-slate-500 truncate">Verifikasi &amp; Telaah Pending Klaim BPJS</p>
         </div>
       </div>
 
@@ -43,12 +117,12 @@
       <nav class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
         <button data-tab="ingest" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-white text-teal-700 shadow-sm">
           <i data-lucide="upload-cloud" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">Upload &amp; Drive</span>
+          <span class="hidden sm:inline">Import &amp; Match</span>
         </button>
         <button data-tab="review" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
           <i data-lucide="git-compare" class="w-4 h-4"></i>
           <span class="hidden sm:inline">Review SEP</span>
-          <span id="badge-pending-count" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-amber-100 text-amber-800 font-semibold">6</span>
+          <span id="badge-pending-count" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-amber-100 text-amber-800 font-semibold">0</span>
         </button>
         <button data-tab="dashboard" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
           <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
@@ -60,109 +134,76 @@
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
 
-    <!-- Notice Banner -->
+    <!-- Privacy Notice -->
     <div class="mb-5 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 flex items-start gap-3 text-xs sm:text-sm text-teal-900">
-      <i data-lucide="info" class="w-4 h-4 text-teal-600 shrink-0 mt-0.5"></i>
+      <i data-lucide="lock" class="w-4 h-4 text-teal-600 shrink-0 mt-0.5"></i>
       <div>
-        <span class="font-semibold">Mode Simulasi Interaktif:</span> Pratinjau ini berjalan di browser menggunakan data contoh fiktif (tanpa koneksi ke server RS atau Google Drive asli). Kamu bisa menguji alur unggah arsip besar 1–2 GB, pencocokan otomatis nomor SEP, pemilahan skenario sanggahan vs perbaikan, hingga ekspor draf.
+        <span class="font-semibold">Pemrosesan Lokal &amp; Aman:</span> Seluruh berkas Excel, ZIP, dan PDF rekam medis diproses langsung di browser perangkat ini dan tidak dikirim ke server eksternal mana pun. Data telaah tersimpan otomatis di <span class="font-semibold">localStorage</span> browser.
       </div>
     </div>
 
-    <!-- ================= TAB 1: INGEST / UPLOAD & DRIVE ================= -->
+    <!-- ================= TAB 1: INGEST / UPLOAD & MATCH ================= -->
     <section id="tab-ingest" class="tab-panel space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Left Card: Sumber Rekam Medis Massal (1-2 GB) -->
+        <!-- Left Card: Berkas Rekam Medis (Real Upload: Folder / PDF / ZIP) -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center justify-between gap-2 mb-4">
             <div>
-              <h2 class="text-base font-semibold text-slate-900">1. Sumber Rekam Medis (1–2 GB / Bulan)</h2>
-              <p class="text-xs text-slate-500 mt-0.5">Pilih unggah arsip WinRAR (.rar/.zip) atau sinkronisasi Google Drive</p>
+              <h2 class="text-base font-semibold text-slate-900">1. Berkas Rekam Medis (PDF / Gambar / ZIP)</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Indeks otomatis berdasarkan Nomor SEP pada nama file</p>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">Chunked 5 MB</span>
+            <span id="rm-count-badge" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 shrink-0">0 Berkas</span>
           </div>
 
-          <!-- Source Switch -->
-          <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl mb-4">
-            <button id="src-rar-btn" class="src-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-teal-700 shadow-sm flex items-center justify-center gap-1.5">
-              <i data-lucide="file-archive" class="w-4 h-4"></i> Arsip WinRAR (.rar)
-            </button>
-            <button id="src-gdrive-btn" class="src-btn py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
-              <i data-lucide="hard-drive" class="w-4 h-4"></i> Google Drive RS
-            </button>
-          </div>
+          <input id="rm-files-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.zip" class="hidden" />
+          <input id="rm-folder-input" type="file" webkitdirectory directory multiple class="hidden" />
 
-          <!-- RAR Panel -->
-          <div id="panel-rar" class="space-y-4 flex-1">
-            <div class="border-2 border-dashed border-slate-300 rounded-xl p-5 text-center hover:border-teal-400 transition-colors bg-slate-50/70">
-              <i data-lucide="folder-archive" class="w-8 h-8 text-teal-600 mx-auto mb-2"></i>
-              <p class="text-sm font-medium text-slate-800">RM_RawatInap_Desember_2026.rar</p>
-              <p class="text-xs text-slate-500 mt-1">Ukuran contoh: 1,48 GB &middot; 312 berkas PDF terkompresi</p>
-              <button id="btn-sim-upload-rar" class="mt-3 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5">
-                <i data-lucide="play" class="w-3.5 h-3.5"></i> Simulasikan Upload &amp; Ekstraksi
+          <div id="rm-dropzone" class="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl p-5 text-center transition-colors bg-slate-50/70 cursor-pointer">
+            <i data-lucide="folder-up" class="w-8 h-8 text-teal-600 mx-auto mb-2"></i>
+            <p class="text-sm font-medium text-slate-800">Tarik file PDF, gambar, atau arsip <span class="font-semibold">.zip</span> ke sini</p>
+            <p class="text-xs text-slate-500 mt-1">Atau pilih langsung folder hasil ekstrak RM di komputer kamu</p>
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button id="btn-pick-rm-files" type="button" class="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5">
+                <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i> Pilih File / ZIP
+              </button>
+              <button id="btn-pick-rm-folder" type="button" class="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors inline-flex items-center gap-1.5">
+                <i data-lucide="folder-open" class="w-3.5 h-3.5"></i> Pilih Folder RM
               </button>
             </div>
-            <div class="grid grid-cols-3 gap-2 text-[11px] text-slate-600">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                <div class="font-semibold text-slate-800">Resumable</div>
-                <div class="text-slate-500">TUS / Multipart</div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                <div class="font-semibold text-slate-800">Anti Zip-Slip</div>
-                <div class="text-slate-500">Sanitasi path aktif</div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                <div class="font-semibold text-slate-800">Auto-Clean</div>
-                <div class="text-slate-500">Hapus temp worker</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Google Drive Panel -->
-          <div id="panel-gdrive" class="space-y-4 flex-1 hidden">
-            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
-                    <i data-lucide="cloud" class="w-4 h-4"></i>
-                  </div>
-                  <div>
-                    <div class="text-xs font-semibold text-slate-800">Shared Drive: /RM_BPJS/2026-12/</div>
-                    <div class="text-[11px] text-slate-500">OAuth 2.0 / Service Account (Read-Only + Output)</div>
-                  </div>
-                </div>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">Terhubung</span>
-              </div>
-              <div class="text-xs text-slate-600 bg-white rounded-lg border border-slate-200 p-3 space-y-1">
-                <div class="flex justify-between"><span>Folder terdeteksi:</span><span class="font-semibold">312 folder SEP</span></div>
-                <div class="flex justify-between"><span>Perubahan baru (Changes Feed):</span><span class="font-semibold text-teal-700">6 berkas diperbarui</span></div>
-                <div class="flex justify-between"><span>Total kapasitas terpakai:</span><span class="font-semibold">1,48 GB</span></div>
-              </div>
-              <button id="btn-sim-sync-drive" class="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Simulasikan Sinkronisasi Inkremental
-              </button>
-            </div>
+            <p class="text-[11px] text-slate-400 mt-3">Untuk arsip <span class="font-semibold">.rar</span>, ekstrak terlebih dahulu ke folder atau kompres ulang sebagai <span class="font-semibold">.zip</span>.</p>
           </div>
 
           <!-- Progress Area -->
-          <div id="upload-progress-wrap" class="mt-4 hidden">
-            <div class="flex items-center justify-between text-xs mb-1.5">
-              <span id="upload-status-text" class="font-medium text-slate-700">Mengunggah chunk...</span>
-              <span id="upload-pct" class="font-bold text-teal-700">0%</span>
+          <div id="rm-progress-wrap" class="mt-3 hidden">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span id="rm-status-text" class="font-medium text-slate-700">Memproses berkas...</span>
+              <span id="rm-pct" class="font-bold text-teal-700">0%</span>
             </div>
-            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-              <div id="upload-bar" class="h-full bg-teal-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div id="rm-bar" class="h-full bg-teal-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Indexed RM Files Preview -->
+          <div class="mt-4 border border-slate-200 rounded-xl overflow-hidden flex-1 flex flex-col">
+            <div class="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+              <span id="rm-summary-text">Belum ada berkas RM dimuat</span>
+              <button id="btn-clear-rm" type="button" class="hidden text-rose-600 hover:text-rose-700 font-semibold">Kosongkan</button>
+            </div>
+            <div id="rm-preview-list" class="divide-y divide-slate-100 text-xs max-h-48 overflow-y-auto scrollbar-thin">
+              <div class="p-5 text-center text-xs text-slate-400">Berkas RM yang diunggah akan tampil di sini bersama Nomor SEP yang terdeteksi.</div>
             </div>
           </div>
         </div>
 
-        <!-- Right Card: Dokumen Telaah Pending BPJS (VPK/AAK) -->
+        <!-- Right Card: Dokumen Telaah Pending BPJS (Excel / CSV) -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center justify-between gap-2 mb-4">
             <div>
-              <h2 class="text-base font-semibold text-slate-900">2. Daftar Telaah Pending BPJS (VPK/AAK)</h2>
-              <p class="text-xs text-slate-500 mt-0.5">Kunci pencocokan otomatis menggunakan <span class="font-semibold text-slate-700">Nomor SEP</span></p>
+              <h2 class="text-base font-semibold text-slate-900">2. Daftar Telaah Pending BPJS (Excel / CSV)</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Kunci pencocokan menggunakan <span class="font-semibold text-slate-700">Nomor SEP</span></p>
             </div>
-            <span id="ingest-pending-badge" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800">6 Pending</span>
+            <span id="ingest-pending-badge" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800 shrink-0">0 Pending</span>
           </div>
 
           <!-- Kolom Upload Excel BPJS -->
@@ -174,15 +215,15 @@
                   <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
                 </div>
                 <div class="min-w-0">
-                  <div class="text-xs font-semibold text-slate-900">Upload File Excel Pending BPJS (.xlsx / .xls / .csv)</div>
-                  <div id="excel-upload-hint" class="text-[11px] text-slate-500 mt-0.5 truncate">Klik atau tarik file Excel dari BPJS ke sini untuk dicocokkan via SEP &amp; OCR</div>
+                  <div class="text-xs font-semibold text-slate-900">Upload File Pending BPJS (.xlsx / .xls / .csv)</div>
+                  <div id="excel-upload-hint" class="text-[11px] text-slate-500 mt-0.5 truncate">Klik atau tarik file Excel daftar pending ke sini</div>
                 </div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button id="btn-pick-excel" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors inline-flex items-center gap-1">
                   <i data-lucide="upload" class="w-3.5 h-3.5"></i> Pilih Excel
                 </button>
-                <button id="btn-download-template" type="button" title="Unduh contoh format Excel BPJS" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition-colors inline-flex items-center gap-1">
+                <button id="btn-download-template" type="button" title="Unduh format template Excel BPJS" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition-colors inline-flex items-center gap-1">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i> Template
                 </button>
               </div>
@@ -191,67 +232,51 @@
 
           <div class="border border-slate-200 rounded-xl overflow-hidden flex-1 flex flex-col">
             <div class="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
-              <span id="excel-active-filename" class="truncate">Berkas: Telaah_Pending_Desember_2026.xlsx (Simulasi)</span>
+              <span id="excel-active-filename" class="truncate">Belum ada file Excel dimuat</span>
               <div class="flex items-center gap-2 shrink-0">
-                <button id="btn-reset-demo-data" type="button" class="hidden text-[10px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset Contoh</button>
-                <span id="excel-parse-status" class="text-emerald-700">Siap Dicocokkan</span>
+                <button id="btn-open-add-sep-ingest" type="button" class="text-[10px] font-semibold text-teal-700 hover:text-teal-900 underline">+ Tambah Manual</button>
+                <span id="excel-parse-status" class="text-slate-400">Menunggu</span>
               </div>
             </div>
-            <div class="divide-y divide-slate-100 text-xs max-h-48 overflow-y-auto scrollbar-thin">
-              <div id="ingest-preview-list"></div>
-            </div>
-          </div>
-
-          <!-- Status OCR Matching Bar -->
-          <div id="ocr-match-wrap" class="mt-3 hidden">
-            <div class="flex items-center justify-between text-[11px] mb-1">
-              <span id="ocr-match-text" class="font-medium text-teal-800">Menjalankan OCR &amp; mencocokkan Nomor SEP...</span>
-              <span id="ocr-match-pct" class="font-bold text-teal-700">0%</span>
-            </div>
-            <div class="w-full h-2 bg-teal-100 rounded-full overflow-hidden">
-              <div id="ocr-match-bar" class="h-full bg-teal-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+            <div id="ingest-preview-list" class="divide-y divide-slate-100 text-xs max-h-48 overflow-y-auto scrollbar-thin">
+              <div class="p-5 text-center text-xs text-slate-400">Unggah file Excel/CSV pending BPJS atau klik <strong>+ Tambah Manual</strong> untuk mulai menelaah klaim.</div>
             </div>
           </div>
 
           <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div class="text-[11px] text-slate-500">
-              Sistem membaca kolom <span class="font-semibold text-slate-700">Nomor SEP</span> di Excel lalu mencocokkan dengan indeks <span class="font-semibold text-slate-700">OCR Rekam Medis</span>.
+              Mencocokkan setiap <span class="font-semibold text-slate-700">Nomor SEP</span> pada daftar pending dengan nama berkas RM yang sudah dimuat.
             </div>
             <button id="btn-run-match" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2 shrink-0">
-              <i data-lucide="sparkles" class="w-4 h-4 text-teal-400"></i> Cocokkan Excel &amp; OCR
+              <i data-lucide="git-compare" class="w-4 h-4 text-teal-400"></i> Cocokkan &amp; Buka Review
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Architecture Pipeline Visual -->
+      <!-- Workflow Guide -->
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="text-sm font-semibold text-slate-900 mb-3">Alur Pemrosesan Otomatis</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <h3 class="text-sm font-semibold text-slate-900 mb-3">Panduan Alur Kerja</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
             <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700 mb-1">Langkah 1</div>
-            <div class="font-semibold text-slate-800">Upload / Sync Massal</div>
-            <p class="text-slate-500 mt-1">Arsip .rar 1–2 GB (chunked) atau sinkronisasi Google Drive API.</p>
+            <div class="font-semibold text-slate-800">Muat Berkas RM</div>
+            <p class="text-slate-500 mt-1">Pilih folder RM, file PDF/gambar, atau arsip .zip berisi dokumen berkode Nomor SEP.</p>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
             <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700 mb-1">Langkah 2</div>
-            <div class="font-semibold text-slate-800">Ekstraksi &amp; Indeks SEP</div>
-            <p class="text-slate-500 mt-1">Regex nama file &amp; OCR ringan untuk mengelompokkan PDF per SEP.</p>
+            <div class="font-semibold text-slate-800">Unggah Excel Pending</div>
+            <p class="text-slate-500 mt-1">Gunakan format kolom standar BPJS atau unduh Template Excel yang tersedia.</p>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
             <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700 mb-1">Langkah 3</div>
-            <div class="font-semibold text-slate-800">Matching VPK/AAK</div>
-            <p class="text-slate-500 mt-1">Cocokkan setiap catatan pending BPJS dengan berkas RM berdasarkan SEP.</p>
+            <div class="font-semibold text-slate-800">Review &amp; Verifikasi PDF</div>
+            <p class="text-slate-500 mt-1">Buka file RM langsung di layar, pilah Sanggahan vs Perbaikan, dan sunting draf jawaban.</p>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
             <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700 mb-1">Langkah 4</div>
-            <div class="font-semibold text-slate-800">Pilah 2 Skenario</div>
-            <p class="text-slate-500 mt-1"><strong>Sanggahan</strong> (ada dasar PNPK/RM) atau <strong>Perbaikan</strong> (berkas kurang).</p>
-          </div>
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-teal-700 mb-1">Langkah 5</div>
-            <div class="font-semibold text-slate-800">Review &amp; Ekspor</div>
-            <p class="text-slate-500 mt-1">Verifikator cek draf &amp; bukti, setujui, lalu ekspor ke paket balikan.</p>
+            <div class="font-semibold text-slate-800">Ekspor Rekap Balikan</div>
+            <p class="text-slate-500 mt-1">Unduh laporan lengkap berformat Excel (.xlsx) atau CSV (UTF-8) siap tindak lanjut.</p>
           </div>
         </div>
       </div>
@@ -262,15 +287,24 @@
       <!-- Filter Bar -->
       <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-1.5">
-          <button data-filter="all" id="filter-btn-all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Semua (6)</button>
-          <button data-filter="sanggahan" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Skenario A: Sanggahan</button>
-          <button data-filter="perbaikan" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Skenario B: Perbaikan RM</button>
-          <button data-filter="selesai" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Siap Ekspor</button>
+          <button data-filter="all" id="filter-btn-all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Semua (0)</button>
+          <button data-filter="sanggahan" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Skenario A: Sanggahan</button>
+          <button data-filter="perbaikan" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Skenario B: Perbaikan RM</button>
+          <button data-filter="selesai" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Siap Ekspor</button>
+          <button id="btn-open-add-sep-review" type="button" class="ml-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white inline-flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah SEP
+          </button>
         </div>
         <div class="relative w-full md:w-72">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
           <input id="search-sep" type="text" placeholder="Cari Nomor SEP, pasien, atau ICD-10..." class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500" />
         </div>
+      </div>
+
+      <!-- Session notice if claims exist but binary files weren't reloaded yet -->
+      <div id="reupload-rm-banner" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-3">
+        <span>Data telaah dipulihkan dari penyimpanan browser. Untuk membuka pratinjau PDF, silakan pilih kembali folder/ZIP RM di tab <strong>Import &amp; Match</strong>.</span>
+        <button id="btn-goto-ingest" type="button" class="px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-semibold shrink-0">Buka Import</button>
       </div>
 
       <!-- Split Screen Workspace -->
@@ -279,15 +313,13 @@
         <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-700">Antrean Klaim per Nomor SEP</span>
-            <span id="list-count" class="text-[11px] text-slate-500">6 item</span>
+            <span id="list-count" class="text-[11px] text-slate-500">0 item</span>
           </div>
-          <div id="sep-list" class="divide-y divide-slate-100 max-h-[620px] overflow-y-auto scrollbar-thin"></div>
+          <div id="sep-list" class="divide-y divide-slate-100 max-h-[650px] overflow-y-auto scrollbar-thin"></div>
         </div>
 
         <!-- Right Detail: Panel Telaah & Editor -->
-        <div id="sep-detail" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
-          <!-- Populated dynamically -->
-        </div>
+        <div id="sep-detail" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5"></div>
       </div>
     </section>
 
@@ -300,15 +332,15 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <h3 class="text-sm font-semibold text-slate-900 mb-1">Distribusi Keputusan per Skenario</h3>
-          <p class="text-xs text-slate-500 mb-4">Hasil pemilahan otomatis berdasarkan pencocokan RM &amp; PNPK</p>
-          <div class="relative h-64">
+          <p class="text-xs text-slate-500 mb-4">Proporsi klaim Sanggahan dibanding Perbaikan Internal</p>
+          <div id="chart-skenario-wrap" class="relative h-64 flex items-center justify-center">
             <canvas id="chart-skenario"></canvas>
           </div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h3 class="text-sm font-semibold text-slate-900 mb-1">Potensi Nilai Klaim (Rp) per Kategori</h3>
-          <p class="text-xs text-slate-500 mb-4">Nominal simulasi klaim INA-CBG yang sedang ditelaah</p>
-          <div class="relative h-64">
+          <h3 class="text-sm font-semibold text-slate-900 mb-1">Nilai Klaim (Rp) per Kategori</h3>
+          <p class="text-xs text-slate-500 mb-4">Total nominal INA-CBG berdasarkan data pending yang dimuat</p>
+          <div id="chart-nilai-wrap" class="relative h-64 flex items-center justify-center">
             <canvas id="chart-nilai"></canvas>
           </div>
         </div>
@@ -318,187 +350,143 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 class="text-sm font-semibold text-slate-900">Ekspor Laporan Balikan Pending BPJS</h3>
-          <p class="text-xs text-slate-500 mt-1">Unduh ringkasan JSON/CSV berisi Nomor SEP, keputusan (Sanggahan / Perbaikan), status review, dan draf jawaban yang sudah kamu sunting.</p>
+          <p class="text-xs text-slate-500 mt-1">Unduh rekap berisi Nomor SEP, kelengkapan berkas RM, keputusan, status review, dan draf jawaban yang telah disunting.</p>
         </div>
-        <button id="btn-export-csv" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2 shrink-0">
-          <i data-lucide="download" class="w-4 h-4"></i> Unduh Rekap CSV
-        </button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="btn-export-xlsx" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-2">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Unduh Excel (.xlsx)
+          </button>
+          <button id="btn-export-csv" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4"></i> Unduh CSV
+          </button>
+          <button id="btn-clear-all" class="px-3.5 py-2.5 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold transition-colors inline-flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Semua Data
+          </button>
+        </div>
       </div>
     </section>
 
   </main>
 
   <script>
-    // ---------- SIMULATED DATA (Fiktif untuk Demo) ----------
-    const initialClaims = [
-      {
-        id: 'sep-1',
-        sep: '0123R0011226V000101',
-        pasien: 'Tn. B*** S*** (54 th)',
-        poli: 'Rawat Inap — Kelas 2',
-        tglMasuk: '02 Des 2026',
-        tglKeluar: '06 Des 2026',
-        icd10: 'J18.9 — Pneumonia, unspecified',
-        inacbg: 'J-4-16-II (Moderate)',
-        tarif: 6450000,
-        alasanPending: 'Konfirmasi indikasi rawat inap pneumonia sedang. Lampirkan bukti penunjang foto toraks & saturasi oksigen saat masuk.',
-        skenario: 'sanggahan',
-        statusReview: 'draft', // 'draft' | 'selesai'
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000101.pdf', status: 'lengkap' },
-          { nama: 'Resume_Medis_000101.pdf', status: 'lengkap' },
-          { nama: 'Radiologi_Toraks_02Des.pdf', status: 'lengkap' },
-          { nama: 'Lab_Darah_Lengkap_CRP.pdf', status: 'lengkap' },
-          { nama: 'Billing_Rincian_Biaya.pdf', status: 'lengkap' }
-        ],
-        temuanValidasi: 'Ditemukan infiltrat paru bilateral pada Radiologi Toraks (02 Des), leukosit 15.800/µL, CRP 84 mg/L, serta SpO2 awal 91% (room air) di Resume Medis. Memenuhi kriteria rawat inap berdasarkan PNPK Pneumonia Komunitas.',
-        drafBalikan: `Yth. Tim Verifikator BPJS Kesehatan,\n\nMenanggapi catatan telaah pending untuk Nomor SEP 0123R0011226V000101 (diagnosis J18.9 — Pneumonia), bersama ini kami sampaikan dasar klinis indikasi rawat inap:\n1. Evaluasi awal IGD mencatat SpO2 91% udara ruangan dan takipnea (RR 26x/menit) yang memerlukan terapi oksigen dan observasi ketat.\n2. Hasil foto toraks tanggal 02 Des 2026 menunjukkan infiltrat lobus inferior bilateral.\n3. Pemeriksaan laboratorium mendukung infeksi akut (Leukosit 15.800/µL, CRP 84 mg/L).\n\nSeluruh dokumen penunjang telah terlampir lengkap dalam folder SEP terkait. Mohon dapat dilakukan verifikasi ulang sesuai ketentuan INA-CBG. Terima kasih.`,
-        checklistPerbaikan: []
-      },
-      {
-        id: 'sep-2',
-        sep: '0123R0011226V000114',
-        pasien: 'Ny. S*** R*** (41 th)',
-        poli: 'Rawat Inap — Kelas 1',
-        tglMasuk: '04 Des 2026',
-        tglKeluar: '07 Des 2026',
-        icd10: 'A91 — Dengue haemorrhagic fever',
-        inacbg: 'A-4-13-I (Mild)',
-        tarif: 3820000,
-        alasanPending: 'Konfirmasi kenaikan hematokrit ≥20% atau tanda kebocoran plasma untuk penegakan kode A91 (DBD).',
-        skenario: 'perbaikan',
-        statusReview: 'draft',
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000114.pdf', status: 'lengkap' },
-          { nama: 'Resume_Medis_000114.pdf', status: 'kurang' },
-          { nama: 'Lab_Trombosit_Serial.pdf', status: 'lengkap' },
-          { nama: 'Billing_Rincian_Biaya.pdf', status: 'lengkap' }
-        ],
-        temuanValidasi: 'Lab serial menunjukkan penurunan trombosit hingga 72.000/µL dan hematokrit naik 18% (36% → 42,5%), namun bukti USG/foto toraks efusi pleura belum terunggah dan tanda tangan DPJP pada Resume Medis halaman 2 belum lengkap.',
-        drafBalikan: `Catatan Internal: Jangan kirim sanggahan sebelum kekurangan dokumen dilengkapi. Jika bukti kebocoran plasma tidak ditemukan setelah evaluasi DPJP, sesuaikan kode diagnosis utama ke A90 (Dengue fever).`,
-        checklistPerbaikan: [
-          { id: 'c1', teks: 'Lengkapi tanda tangan & nama terang DPJP pada Resume Medis halaman 2.', done: false },
-          { id: 'c2', teks: 'Periksa & unggah hasil USG abdomen / foto toraks jika ada bukti efusi pleura atau asites.', done: false },
-          { id: 'c3', teks: 'Konfirmasi ke coder: jika tidak ada kebocoran plasma, revisi kode utama menjadi A90.', done: false }
-        ]
-      },
-      {
-        id: 'sep-3',
-        sep: '0123R0011226V000129',
-        pasien: 'Tn. A*** H*** (63 th)',
-        poli: 'Rawat Inap — Kelas 3',
-        tglMasuk: '08 Des 2026',
-        tglKeluar: '12 Des 2026',
-        icd10: 'I50.0 — Congestive heart failure',
-        inacbg: 'I-4-12-II (Moderate)',
-        tarif: 5980000,
-        alasanPending: 'Diminta penjelasan penggunaan kode sekunder N18.4 (CKD Stage 4) dan bukti penunjang laju filtrasi glomerulus (eGFR).',
-        skenario: 'sanggahan',
-        statusReview: 'draft',
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000129.pdf', status: 'lengkap' },
-          { nama: 'Resume_Medis_000129.pdf', status: 'lengkap' },
-          { nama: 'Lab_Ureum_Kreatinin.pdf', status: 'lengkap' },
-          { nama: 'Ekokardiografi_09Des.pdf', status: 'lengkap' }
-        ],
-        temuanValidasi: 'Hasil kreatinin serum 3,8 mg/dL (riwayat konsisten pada kunjungan poli Oktober & November 2026) dengan eGFR 19 mL/min/1.73m² serta terapi furosemid IV dan penyesuaian dosis. Valid sebagai komorbiditas sekunder N18.4.',
-        drafBalikan: `Yth. Tim Verifikator BPJS Kesehatan,\n\nTerkait konfirmasi kode sekunder N18.4 pada SEP 0123R0011226V000129, berikut bukti klinis yang mendukung:\n1. Nilai kreatinin serum 3,8 mg/dL dengan estimasi eGFR 19 mL/min/1.73m² (terlampir pada Lab_Ureum_Kreatinin.pdf).\n2. Kondisi ini memengaruhi tatalaksana rawat inap melalui penyesuaian dosis diuretik dan pemantauan keseimbangan cairan harian.\n\nDengan demikian pengkodean diagnosis sekunder N18.4 telah sesuai dengan kaidah koding dan tatalaksana klinis. Terima kasih.`,
-        checklistPerbaikan: []
-      },
-      {
-        id: 'sep-4',
-        sep: '0123R0011226V000142',
-        pasien: 'An. R*** P*** (7 th)',
-        poli: 'Rawat Inap — Kelas 2',
-        tglMasuk: '10 Des 2026',
-        tglKeluar: '12 Des 2026',
-        icd10: 'A09.0 — Infectious gastroenteritis',
-        inacbg: 'K-4-17-I (Mild)',
-        tarif: 2450000,
-        alasanPending: 'Berkas lembar observasi tanda vital & balance cairan tidak ditemukan dalam arsip klaim.',
-        skenario: 'perbaikan',
-        statusReview: 'draft',
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000142.pdf', status: 'lengkap' },
-          { nama: 'Resume_Medis_000142.pdf', status: 'lengkap' },
-          { nama: 'Lembar_Observasi_TTV.pdf', status: 'hilang' },
-          { nama: 'Billing_Rincian_Biaya.pdf', status: 'lengkap' }
-        ],
-        temuanValidasi: 'Pada arsip hasil ekstraksi WinRAR untuk SEP ini, file Lembar Observasi TTV & Balance Cairan belum ada. Perlu scan ulang dari unit Rekam Medis sebelum diajukan kembali.',
-        drafBalikan: `Catatan Internal: Berkas fisik tidak lengkap di dalam arsip bulan Desember. Segera lengkapi scan Lembar Observasi TTV sebelum submit ulang klaim.`,
-        checklistPerbaikan: [
-          { id: 'c4', teks: 'Scan & unggah Lembar Observasi Tanda Vital dan Balance Cairan (10–12 Des 2026).', done: false },
-          { id: 'c5', teks: 'Pastikan nama file menyertakan nomor SEP 0123R0011226V000142 agar terindeks otomatis.', done: false }
-        ]
-      },
-      {
-        id: 'sep-5',
-        sep: '0123R0011226V000158',
-        pasien: 'Ny. D*** M*** (32 th)',
-        poli: 'Rawat Inap — Kelas 2',
-        tglMasuk: '14 Des 2026',
-        tglKeluar: '17 Des 2026',
-        icd10: 'O82.0 — Delivery by elective caesarean',
-        inacbg: 'O-6-10-II (Moderate)',
-        tarif: 7100000,
-        alasanPending: 'Konfirmasi indikasi medis tindakan seksio sesarea (SC) dibandingkan persalinan normal.',
-        skenario: 'sanggahan',
-        statusReview: 'draft',
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000158.pdf', status: 'lengkap' },
-          { nama: 'Resume_Medis_000158.pdf', status: 'lengkap' },
-          { nama: 'Laporan_Operasi_SC.pdf', status: 'lengkap' },
-          { nama: 'Partograf_KTG.pdf', status: 'lengkap' }
-        ],
-        temuanValidasi: 'Resume Medis & Laporan Operasi mencatat indikasi riwayat SC sebelumnya (bekas SC < 2 tahun) disertai malpresentasi bokong pada USG trimester III. Indikasi medis SC terdokumentasi jelas.',
-        drafBalikan: `Yth. Tim Verifikator BPJS Kesehatan,\n\nMenjawab permintaan konfirmasi indikasi tindakan seksio sesarea untuk SEP 0123R0011226V000158:\n1. Pasien memiliki riwayat seksio sesarea sebelumnya (< 2 tahun) dengan risiko ruptur uteri.\n2. Hasil USG terakhir dan pemeriksaan fisik menunjukkan presentasi bokong.\n\nBukti lengkap tercantum pada Resume_Medis_000158.pdf dan Laporan_Operasi_SC.pdf. Mohon dapat diproses lebih lanjut. Terima kasih.`,
-        checklistPerbaikan: []
-      },
-      {
-        id: 'sep-6',
-        sep: '0123R0011226V000171',
-        pasien: 'Tn. H*** W*** (49 th)',
-        poli: 'Rawat Jalan — Poli Bedah',
-        tglMasuk: '18 Des 2026',
-        tglKeluar: '18 Des 2026',
-        icd10: 'K80.2 — Calculus of gallbladder',
-        inacbg: 'Q-5-44-0 (Rawat Jalan)',
-        tarif: 495000,
-        alasanPending: 'Tidak ditemukan lampiran hasil USG abdomen yang disebutkan di resume medis.',
-        skenario: 'perbaikan',
-        statusReview: 'draft',
-        dokumenRM: [
-          { nama: 'SEP_0123R0011226V000171.pdf', status: 'lengkap' },
-          { nama: 'Resume_Rajal_000171.pdf', status: 'lengkap' },
-          { nama: 'USG_Abdomen.pdf', status: 'hilang' }
-        ],
-        temuanValidasi: 'Resume rawat jalan menyebutkan kolelitiasis multipel berdasarkan USG Abdomen, namun lampiran PDF hasil USG tidak ikut tergabung dalam arsip Google Drive.',
-        drafBalikan: `Catatan Internal: Ambil file USG Abdomen dari PACS/Radiologi dan tambahkan ke folder SEP 0123R0011226V000171.`,
-        checklistPerbaikan: [
-          { id: 'c6', teks: 'Unduh hasil USG Abdomen dari sistem Radiologi (tanggal 18 Des 2026).', done: false },
-          { id: 'c7', teks: 'Gabungkan ke berkas klaim SEP 0123R0011226V000171 lalu ubah status ke Siap Ekspor.', done: false }
-        ]
-      }
-    ];
+    // ---------- STATE & STORAGE ----------
+    const STORAGE_KEY = 'klaimpintar_rs_v1_state';
+    const SEP_REGEX = /[0-9]{4}[A-Z0-9][0-9]{3}[0-9]{4}[A-Z0-9][0-9]{6}/gi;
 
-    let claims = JSON.parse(JSON.stringify(initialClaims));
-    let selectedId = claims[0].id;
+    let claims = [];
+    let excelFileName = '';
+    // Active-session indexed files: { id, name, size, type, url, detectedSeps[] }
+    let rmFiles = [];
+    let selectedId = null;
     let activeFilter = 'all';
     let searchQuery = '';
     let chartSkenario = null;
     let chartNilai = null;
 
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.claims)) claims = parsed.claims;
+        if (typeof parsed.excelFileName === 'string') excelFileName = parsed.excelFileName;
+        if (claims.length > 0) selectedId = claims[0].id;
+      } catch (e) {
+        // ignore corrupt storage
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          claims,
+          excelFileName,
+          updatedAt: new Date().toISOString()
+        }));
+      } catch (e) {
+        // storage full or unavailable
+      }
+    }
+
     // ---------- HELPERS ----------
     function formatRupiah(num) {
-      return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+      return 'Rp ' + Math.round(Number(num || 0)).toLocaleString('id-ID');
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    function normalizeSep(s) {
+      return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    // Accurate parser for numeric Excel cells, Indonesian "6.450.000,00", or US "6,450,000.50"
+    function parseRupiahNumber(val) {
+      if (val === null || val === undefined || val === '') return 0;
+      if (typeof val === 'number' && Number.isFinite(val)) return Math.round(val);
+      let s = String(val).trim().replace(/[^0-9.,-]/g, '');
+      if (!s) return 0;
+      const lastComma = s.lastIndexOf(',');
+      const lastDot = s.lastIndexOf('.');
+      if (lastComma > -1 && lastDot > -1) {
+        if (lastComma > lastDot) {
+          // Format 6.450.000,50
+          s = s.replace(/\./g, '').replace(',', '.');
+        } else {
+          // Format 6,450,000.50
+          s = s.replace(/,/g, '');
+        }
+      } else if (lastComma > -1) {
+        const after = s.slice(lastComma + 1);
+        s = after.length <= 2 ? s.replace(',', '.') : s.replace(/,/g, '');
+      } else if (lastDot > -1) {
+        const after = s.slice(lastDot + 1);
+        s = after.length <= 2 ? s : s.replace(/\./g, '');
+      }
+      const num = parseFloat(s);
+      return Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
+    }
+
+    function inferScenario(reason, matchedCount) {
+      if (matchedCount === 0) return 'perbaikan';
+      const lower = String(reason || '').toLowerCase();
+      const missingKeywords = [
+        'tidak ada', 'tidak ditemukan', 'belum', 'hilang', 'tanda tangan',
+        'ttd', 'lampirkan', 'kurang', 'scan', 'lembar observasi', 'unggah', 'kosong'
+      ];
+      if (missingKeywords.some(k => lower.includes(k))) return 'perbaikan';
+      return 'sanggahan';
+    }
+
+    function buildDefaultDraft(sep, icd10, alasan, skenario, matchedNames) {
+      if (skenario === 'sanggahan') {
+        const filesLine = matchedNames.length
+          ? `Berkas pendukung terlampir (${matchedNames.length} file): ${matchedNames.join(', ')}.`
+          : 'Mohon verifikasi kembali lampiran rekam medis terkait.';
+        return `Yth. Tim Verifikator BPJS Kesehatan,\n\nMenanggapi catatan telaah pending untuk Nomor SEP ${sep}${icd10 ? ` (${icd10})` : ''}:\n"${alasan}"\n\nBerdasarkan penelaahan rekam medis pasien, pengkodean dan tatalaksana telah sesuai dengan indikasi klinis serta ketentuan yang berlaku.\n${filesLine}\n\nMohon dapat dilakukan verifikasi ulang. Terima kasih.`;
+      }
+      return `Catatan Tindak Lanjut Internal — SEP ${sep}:\nLengkapi kekurangan berikut sebelum klaim diajukan ulang:\n- ${alasan}${matchedNames.length === 0 ? '\n- Berkas PDF RM untuk Nomor SEP ini belum ditemukan pada folder/ZIP yang diunggah.' : ''}`;
+    }
+
+    function getMatchedFilesForSep(sep) {
+      const target = normalizeSep(sep);
+      if (!target) return [];
+      return rmFiles.filter(f => {
+        if (f.detectedSeps.includes(target)) return true;
+        return normalizeSep(f.name).includes(target);
+      });
     }
 
     let toastTimer = null;
@@ -507,7 +495,7 @@
       document.getElementById('toast-msg').textContent = message;
       toast.classList.remove('hidden');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2800);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
     }
 
     function refreshIcons() {
@@ -532,6 +520,7 @@
       if (tabName === 'dashboard') {
         renderDashboard();
       } else if (tabName === 'review') {
+        updateFilterButtonStyles();
         renderSepList();
         renderSepDetail();
       }
@@ -542,80 +531,302 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // ---------- TAB 1: UPLOAD & DRIVE LOGIC ----------
-    const srcRarBtn = document.getElementById('src-rar-btn');
-    const srcGdriveBtn = document.getElementById('src-gdrive-btn');
-    const panelRar = document.getElementById('panel-rar');
-    const panelGdrive = document.getElementById('panel-gdrive');
+    document.getElementById('btn-goto-ingest').addEventListener('click', () => switchTab('ingest'));
 
-    srcRarBtn.addEventListener('click', () => {
-      panelRar.classList.remove('hidden');
-      panelGdrive.classList.add('hidden');
-      srcRarBtn.className = 'src-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-teal-700 shadow-sm flex items-center justify-center gap-1.5';
-      srcGdriveBtn.className = 'src-btn py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
-    });
+    // ---------- PREVIEW MODAL ----------
+    const previewModal = document.getElementById('preview-modal');
+    const previewModalBody = document.getElementById('preview-modal-body');
+    const previewModalTitle = document.getElementById('preview-modal-title');
+    const previewModalDownload = document.getElementById('preview-modal-download');
 
-    srcGdriveBtn.addEventListener('click', () => {
-      panelGdrive.classList.remove('hidden');
-      panelRar.classList.add('hidden');
-      srcGdriveBtn.className = 'src-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1.5';
-      srcRarBtn.className = 'src-btn py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
-    });
+    function openFilePreview(rmFile) {
+      if (!rmFile || !rmFile.url) {
+        showToast('File tidak tersedia di sesi ini. Unggah ulang folder/ZIP RM.');
+        return;
+      }
+      previewModalTitle.textContent = rmFile.name;
+      previewModalDownload.href = rmFile.url;
+      previewModalDownload.download = rmFile.name;
+      previewModalBody.innerHTML = '';
 
-    let progressInterval = null;
-    function simulateProgress(steps, doneMsg) {
-      const wrap = document.getElementById('upload-progress-wrap');
-      const bar = document.getElementById('upload-bar');
-      const pctEl = document.getElementById('upload-pct');
-      const txtEl = document.getElementById('upload-status-text');
-      wrap.classList.remove('hidden');
-      if (progressInterval) clearInterval(progressInterval);
-      let pct = 0;
-      bar.style.width = '0%';
-      pctEl.textContent = '0%';
-      progressInterval = setInterval(() => {
-        pct = Math.min(100, pct + 8);
-        bar.style.width = pct + '%';
-        pctEl.textContent = pct + '%';
-        const stepIdx = Math.min(steps.length - 1, Math.floor((pct / 100) * steps.length));
-        txtEl.textContent = steps[stepIdx];
-        if (pct >= 100) {
-          clearInterval(progressInterval);
-          progressInterval = null;
-          showToast(doneMsg);
-        }
-      }, 90);
+      const lower = rmFile.name.toLowerCase();
+      if (lower.endsWith('.pdf') || rmFile.type === 'application/pdf') {
+        const iframe = document.createElement('iframe');
+        iframe.src = rmFile.url;
+        iframe.className = 'w-full h-full rounded-lg bg-white';
+        previewModalBody.appendChild(iframe);
+      } else if (rmFile.type.startsWith('image/') || /\.(png|jpe?g)$/.test(lower)) {
+        const img = document.createElement('img');
+        img.src = rmFile.url;
+        img.alt = rmFile.name;
+        img.className = 'max-w-full max-h-full object-contain rounded-lg shadow';
+        previewModalBody.appendChild(img);
+      } else {
+        previewModalBody.innerHTML = `<div class="text-sm text-slate-600 p-6 text-center">Format file ini tidak dapat dipratinjau langsung. Gunakan tombol <strong>Unduh</strong> di kanan atas.</div>`;
+      }
+      previewModal.classList.remove('hidden');
+      refreshIcons();
     }
 
-    document.getElementById('btn-sim-upload-rar').addEventListener('click', () => {
-      simulateProgress(
-        [
-          'Mengunggah chunk 5 MB ke Object Storage...',
-          'Verifikasi checksum & sanitasi path (anti Zip-Slip)...',
-          'Mengekstrak 312 PDF dari arsip WinRAR...',
-          'Mengindeks nomor SEP (Regex + OCR ringan)...'
-        ],
-        'Arsip 1,48 GB berhasil diekstrak & terindeks per Nomor SEP!'
-      );
+    document.getElementById('preview-modal-close').addEventListener('click', () => {
+      previewModal.classList.add('hidden');
+      previewModalBody.innerHTML = '';
+    });
+    previewModal.addEventListener('click', (e) => {
+      if (e.target === previewModal) {
+        previewModal.classList.add('hidden');
+        previewModalBody.innerHTML = '';
+      }
     });
 
-    document.getElementById('btn-sim-sync-drive').addEventListener('click', () => {
-      simulateProgress(
-        [
-          'Membaca Google Drive Changes Feed...',
-          'Streaming 6 berkas terbaru dari Shared Drive...',
-          'Memperbarui indeks Nomor SEP di database...'
-        ],
-        'Sinkronisasi Google Drive selesai (6 pembaruan terdeteksi)!'
-      );
+    // ---------- ADD MANUAL SEP MODAL ----------
+    const addSepModal = document.getElementById('add-sep-modal');
+    const addSepForm = document.getElementById('add-sep-form');
+
+    function openAddSepModal() {
+      addSepForm.reset();
+      addSepModal.classList.remove('hidden');
+    }
+    function closeAddSepModal() {
+      addSepModal.classList.add('hidden');
+    }
+
+    document.getElementById('btn-open-add-sep-ingest').addEventListener('click', openAddSepModal);
+    document.getElementById('btn-open-add-sep-review').addEventListener('click', openAddSepModal);
+    document.getElementById('add-sep-close').addEventListener('click', closeAddSepModal);
+    document.getElementById('add-sep-cancel').addEventListener('click', closeAddSepModal);
+
+    addSepForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(addSepForm);
+      const sep = String(fd.get('sep') || '').trim();
+      const alasanPending = String(fd.get('alasanPending') || '').trim();
+      if (!sep || !alasanPending) return;
+
+      const matched = getMatchedFilesForSep(sep);
+      const icd10 = String(fd.get('icd10') || '').trim() || 'Belum diisi';
+      const skenario = inferScenario(alasanPending, matched.length);
+      const newClaim = {
+        id: 'man-' + Date.now(),
+        sep,
+        pasien: String(fd.get('pasien') || '').trim() || '-',
+        poli: String(fd.get('poli') || '').trim() || '-',
+        tglMasuk: '-',
+        tglKeluar: '-',
+        icd10,
+        inacbg: String(fd.get('inacbg') || '').trim() || '-',
+        tarif: parseRupiahNumber(fd.get('tarif')),
+        alasanPending,
+        skenario,
+        statusReview: 'draft',
+        dokumenRM: matched.map(f => ({ nama: f.name, status: 'lengkap' })),
+        temuanValidasi: matched.length
+          ? `Ditemukan ${matched.length} berkas RM yang cocok dengan Nomor SEP ${sep}. Silakan tinjau isi PDF dan perbarui temuan klinis.`
+          : `Belum ditemukan berkas RM dengan Nomor SEP ${sep} pada file yang diunggah.`,
+        drafBalikan: buildDefaultDraft(sep, icd10, alasanPending, skenario, matched.map(f => f.name)),
+        checklistPerbaikan: skenario === 'perbaikan'
+          ? [
+              ...(matched.length === 0 ? [{ id: 'chk-' + Date.now() + '-a', teks: `Unggah berkas PDF/RM yang mengandung Nomor SEP ${sep}.`, done: false }] : []),
+              { id: 'chk-' + Date.now() + '-b', teks: `Tindak lanjuti catatan BPJS: ${alasanPending}`, done: false }
+            ]
+          : []
+      };
+
+      claims.unshift(newClaim);
+      selectedId = newClaim.id;
+      saveState();
+      closeAddSepModal();
+      renderIngestPreview();
+      updateBadgeCounts();
+      renderSepList();
+      renderSepDetail();
+      showToast(`SEP ${sep} berhasil ditambahkan.`);
     });
 
-    // ---------- EXCEL BPJS UPLOAD, PARSE & OCR MATCH ----------
+    // ---------- TAB 1: REAL RM FILES / FOLDER / ZIP UPLOAD ----------
+    const rmDropzone = document.getElementById('rm-dropzone');
+    const rmFilesInput = document.getElementById('rm-files-input');
+    const rmFolderInput = document.getElementById('rm-folder-input');
+    const rmProgressWrap = document.getElementById('rm-progress-wrap');
+    const rmBar = document.getElementById('rm-bar');
+    const rmPct = document.getElementById('rm-pct');
+    const rmStatusText = document.getElementById('rm-status-text');
+
+    function extractSepsFromFilename(name) {
+      const matches = String(name || '').match(SEP_REGEX) || [];
+      return Array.from(new Set(matches.map(normalizeSep)));
+    }
+
+    function guessMimeType(name) {
+      const l = name.toLowerCase();
+      if (l.endsWith('.pdf')) return 'application/pdf';
+      if (l.endsWith('.png')) return 'image/png';
+      if (l.endsWith('.jpg') || l.endsWith('.jpeg')) return 'image/jpeg';
+      return 'application/octet-stream';
+    }
+
+    async function handleRmFileList(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      const supported = files.filter(f => /\.(pdf|png|jpe?g|zip)$/i.test(f.name));
+      if (!supported.length) {
+        const hasRar = files.some(f => /\.rar$/i.test(f.name));
+        showToast(hasRar
+          ? 'Format .rar tidak dapat diekstrak langsung di browser. Ekstrak ke folder atau ubah ke .zip.'
+          : 'Tidak ditemukan file PDF, gambar, atau ZIP yang didukung.');
+        return;
+      }
+
+      rmProgressWrap.classList.remove('hidden');
+      let added = 0;
+
+      for (let i = 0; i < supported.length; i++) {
+        const file = supported[i];
+        const pct = Math.round(((i + 1) / supported.length) * 100);
+        rmBar.style.width = pct + '%';
+        rmPct.textContent = pct + '%';
+        rmStatusText.textContent = `Memproses: ${file.name}`;
+
+        if (/\.zip$/i.test(file.name)) {
+          if (typeof JSZip === 'undefined') {
+            showToast('Library JSZip belum termuat. Periksa koneksi internet.');
+            continue;
+          }
+          try {
+            const zip = await JSZip.loadAsync(file);
+            const entries = Object.values(zip.files).filter(entry =>
+              !entry.dir &&
+              !entry.name.startsWith('__MACOSX/') &&
+              /\.(pdf|png|jpe?g)$/i.test(entry.name)
+            );
+            for (const entry of entries) {
+              const baseName = entry.name.split('/').pop();
+              const blob = await entry.async('blob');
+              const mime = guessMimeType(baseName);
+              const typedBlob = blob.type ? blob : new Blob([blob], { type: mime });
+              rmFiles.push({
+                id: 'rm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                name: baseName,
+                size: typedBlob.size,
+                type: mime,
+                url: URL.createObjectURL(typedBlob),
+                detectedSeps: extractSepsFromFilename(entry.name)
+              });
+              added++;
+            }
+          } catch (err) {
+            showToast(`Gagal mengekstrak arsip ${file.name}.`);
+          }
+        } else {
+          const mime = file.type || guessMimeType(file.name);
+          const pathForSep = file.webkitRelativePath ? `${file.webkitRelativePath}` : file.name;
+          rmFiles.push({
+            id: 'rm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+            name: file.name,
+            size: file.size,
+            type: mime,
+            url: URL.createObjectURL(file),
+            detectedSeps: extractSepsFromFilename(pathForSep)
+          });
+          added++;
+        }
+      }
+
+      rmStatusText.textContent = `Selesai: ${added} berkas RM berhasil diindeks.`;
+      renderRmPreview();
+      if (claims.length > 0) {
+        syncClaimsWithRmFiles(false);
+      }
+      refreshIcons();
+      showToast(`${added} berkas RM berhasil dimuat & diindeks!`);
+    }
+
+    function renderRmPreview() {
+      const badge = document.getElementById('rm-count-badge');
+      const summary = document.getElementById('rm-summary-text');
+      const clearBtn = document.getElementById('btn-clear-rm');
+      const listEl = document.getElementById('rm-preview-list');
+
+      badge.textContent = `${rmFiles.length} Berkas`;
+      if (rmFiles.length === 0) {
+        summary.textContent = 'Belum ada berkas RM dimuat';
+        clearBtn.classList.add('hidden');
+        listEl.innerHTML = `<div class="p-5 text-center text-xs text-slate-400">Berkas RM yang diunggah akan tampil di sini bersama Nomor SEP yang terdeteksi.</div>`;
+        return;
+      }
+
+      const withSep = rmFiles.filter(f => f.detectedSeps.length > 0).length;
+      const totalSize = rmFiles.reduce((s, f) => s + (f.size || 0), 0);
+      summary.textContent = `${rmFiles.length} file (${formatBytes(totalSize)}) · ${withSep} terdeteksi pola SEP`;
+      clearBtn.classList.remove('hidden');
+
+      const shown = rmFiles.slice(0, 80);
+      listEl.innerHTML = shown.map(f => `
+        <div class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50">
+          <div class="min-w-0">
+            <div class="font-medium text-slate-800 truncate">${escapeHtml(f.name)}</div>
+            <div class="text-[11px] text-slate-500 truncate">
+              ${formatBytes(f.size)}${f.detectedSeps.length ? ' · SEP: ' + escapeHtml(f.detectedSeps[0]) : ''}
+            </div>
+          </div>
+          <button type="button" data-preview-rm="${f.id}" class="px-2 py-1 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-700 text-[10px] font-semibold shrink-0">Lihat</button>
+        </div>
+      `).join('') + (rmFiles.length > 80 ? `<div class="px-3 py-2 text-center text-[11px] text-slate-500">+ ${rmFiles.length - 80} file lainnya terindeks</div>` : '');
+
+      listEl.querySelectorAll('[data-preview-rm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = rmFiles.find(x => x.id === btn.dataset.previewRm);
+          openFilePreview(target);
+        });
+      });
+    }
+
+    document.getElementById('btn-pick-rm-files').addEventListener('click', (e) => {
+      e.stopPropagation();
+      rmFilesInput.click();
+    });
+    document.getElementById('btn-pick-rm-folder').addEventListener('click', (e) => {
+      e.stopPropagation();
+      rmFolderInput.click();
+    });
+    rmDropzone.addEventListener('click', () => rmFilesInput.click());
+
+    rmFilesInput.addEventListener('change', (e) => {
+      handleRmFileList(e.target.files);
+      rmFilesInput.value = '';
+    });
+    rmFolderInput.addEventListener('change', (e) => {
+      handleRmFileList(e.target.files);
+      rmFolderInput.value = '';
+    });
+
+    rmDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      rmDropzone.classList.add('border-teal-600', 'bg-teal-50/70');
+    });
+    rmDropzone.addEventListener('dragleave', () => {
+      rmDropzone.classList.remove('border-teal-600', 'bg-teal-50/70');
+    });
+    rmDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      rmDropzone.classList.remove('border-teal-600', 'bg-teal-50/70');
+      handleRmFileList(e.dataTransfer.files);
+    });
+
+    document.getElementById('btn-clear-rm').addEventListener('click', () => {
+      rmFiles.forEach(f => {
+        if (f.url) URL.revokeObjectURL(f.url);
+      });
+      rmFiles = [];
+      rmProgressWrap.classList.add('hidden');
+      renderRmPreview();
+      showToast('Indeks berkas RM dikosongkan.');
+    });
+
+    // ---------- TAB 1: EXCEL BPJS UPLOAD & PARSE ----------
     const excelDropzone = document.getElementById('excel-dropzone');
     const excelFileInput = document.getElementById('excel-file-input');
-    const btnPickExcel = document.getElementById('btn-pick-excel');
-    const btnDownloadTemplate = document.getElementById('btn-download-template');
-    const btnResetDemo = document.getElementById('btn-reset-demo-data');
 
     function pickColumnValue(row, patterns) {
       const keys = Object.keys(row);
@@ -628,23 +839,10 @@
       return '';
     }
 
-    function parseRupiahNumber(val) {
-      if (!val) return 0;
-      const digits = String(val).replace(/[^0-9]/g, '');
-      return digits ? parseInt(digits, 10) : 0;
-    }
-
-    function inferScenarioFromReason(reason) {
-      const lower = String(reason || '').toLowerCase();
-      const missingKeywords = ['tidak ada', 'tidak ditemukan', 'belum', 'hilang', 'tanda tangan', 'lampirkan', 'kurang', 'scan', 'resume', 'lembar observasi'];
-      if (missingKeywords.some(k => lower.includes(k))) return 'perbaikan';
-      return 'sanggahan';
-    }
-
     function handleExcelFile(file) {
       if (!file) return;
       if (typeof XLSX === 'undefined') {
-        showToast('Library pembaca Excel belum termuat. Coba muat ulang halaman.');
+        showToast('Library pembaca Excel belum termuat. Periksa koneksi internet.');
         return;
       }
       const reader = new FileReader();
@@ -652,8 +850,7 @@
         try {
           const data = new Uint8Array(e.target.result);
           const workbook = XLSX.read(data, { type: 'array' });
-          const firstSheetName = workbook.SheetNames[0];
-          const sheet = workbook.Sheets[firstSheetName];
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
           const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
 
           if (!rows.length) {
@@ -663,110 +860,106 @@
 
           const parsedClaims = [];
           rows.forEach((row, idx) => {
-            const sep = pickColumnValue(row, [/no\.?\s*sep/, /nomor\s*sep/, /sep/]) || Object.values(row)[0];
-            if (!sep || String(sep).trim() === '') return;
+            const sepRaw = pickColumnValue(row, [/no\.?\s*sep/, /nomor\s*sep/, /\bsep\b/, /sep/]) || Object.values(row)[0];
+            if (!sepRaw || String(sepRaw).trim() === '') return;
 
-            const sepStr = String(sep).trim();
-            const pasien = pickColumnValue(row, [/pasien/, /nama/]) || `Pasien Demo #${idx + 1}`;
-            const icd10 = pickColumnValue(row, [/icd/, /diagnos/, /kode/]) || 'Belum terpetakan (cek OCR Resume)';
-            const inacbg = pickColumnValue(row, [/ina.?cbg/, /cbg/, /grup/]) || 'Menunggu verifikasi';
+            const sepStr = String(sepRaw).trim();
+            const pasien = pickColumnValue(row, [/pasien/, /nama/]) || '-';
+            const icd10 = pickColumnValue(row, [/icd/, /diagnos/, /kode/]) || 'Belum terpetakan';
+            const inacbg = pickColumnValue(row, [/ina.?cbg/, /cbg/, /grup/]) || '-';
             const tarifRaw = pickColumnValue(row, [/tarif/, /biaya/, /nominal/, /klaim/, /tagihan/]);
-            const tarif = parseRupiahNumber(tarifRaw) || 0;
+            const tarif = parseRupiahNumber(tarifRaw);
             const alasan = pickColumnValue(row, [/alasan/, /pending/, /keterangan/, /catatan/, /telaah/, /uraian/]) || 'Konfirmasi kesesuaian dokumen klaim & penunjang medis.';
-            const skenario = inferScenarioFromReason(alasan);
+
+            const matched = getMatchedFilesForSep(sepStr);
+            const skenario = inferScenario(alasan, matched.length);
+            const matchedNames = matched.map(f => f.name);
 
             parsedClaims.push({
               id: 'xl-' + (idx + 1) + '-' + Date.now(),
               sep: sepStr,
-              pasien: pasien,
-              poli: pickColumnValue(row, [/poli/, /pelayanan/, /rawat/, /kelas/]) || 'Rawat Inap / Jalan',
+              pasien,
+              poli: pickColumnValue(row, [/poli/, /pelayanan/, /rawat/, /kelas/]) || '-',
               tglMasuk: pickColumnValue(row, [/masuk/, /tgl/, /tanggal/]) || '-',
               tglKeluar: pickColumnValue(row, [/keluar/, /pulang/]) || '-',
-              icd10: icd10,
-              inacbg: inacbg,
-              tarif: tarif,
+              icd10,
+              inacbg,
+              tarif,
               alasanPending: alasan,
-              skenario: skenario,
+              skenario,
               statusReview: 'draft',
-              dokumenRM: [
-                { nama: `SEP_${sepStr}.pdf`, status: 'lengkap' },
-                { nama: `Resume_Medis_${sepStr.slice(-6)}.pdf`, status: skenario === 'sanggahan' ? 'lengkap' : 'kurang' },
-                { nama: `Penunjang_OCR_${sepStr.slice(-6)}.pdf`, status: skenario === 'sanggahan' ? 'lengkap' : 'hilang' }
-              ],
-              temuanValidasi: skenario === 'sanggahan'
-                ? `Hasil OCR menemukan Nomor SEP ${sepStr} pada berkas arsip RM. Bukti klinis awal tersedia untuk menyusun draf sanggahan (mohon verifikasi ulang di panel kanan).`
-                : `Catatan pending mengindikasikan kekurangan dokumen/kelengkapan RM untuk SEP ${sepStr}. Sistem menandai item ini ke daftar perbaikan internal.`,
-              drafBalikan: skenario === 'sanggahan'
-                ? `Yth. Tim Verifikator BPJS Kesehatan,
-
-Menanggapi catatan telaah pending untuk Nomor SEP ${sepStr} (${icd10}):
-"${alasan}"
-
-Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada folder SEP terkait, tindakan dan pengkodean telah sesuai dengan indikasi klinis pasien. Mohon dapat dilakukan verifikasi ulang. Terima kasih.`
-                : `Catatan Internal: Segera lengkapi kekurangan berkas yang diminta BPJS untuk SEP ${sepStr} sebelum dikirim ulang:
-- ${alasan}`,
+              dokumenRM: matched.map(f => ({ nama: f.name, status: 'lengkap' })),
+              temuanValidasi: matched.length
+                ? `Terindeks ${matched.length} berkas RM yang cocok dengan Nomor SEP ${sepStr}. Periksa isi dokumen dan perbarui temuan validasi bila diperlukan.`
+                : `Belum ditemukan berkas RM yang cocok dengan Nomor SEP ${sepStr}. Unggah folder/ZIP RM agar berkas dapat dipratinjau.`,
+              drafBalikan: buildDefaultDraft(sepStr, icd10, alasan, skenario, matchedNames),
               checklistPerbaikan: skenario === 'perbaikan'
                 ? [
-                    { id: `chk-xl-${idx}-1`, teks: `Periksa kelengkapan dokumen sesuai catatan BPJS: "${alasan}"`, done: false },
-                    { id: `chk-xl-${idx}-2`, teks: `Pastikan file PDF hasil scan menyertakan Nomor SEP ${sepStr} agar terbaca OCR.`, done: false }
+                    ...(matched.length === 0 ? [{ id: `chk-${idx}-0-${Date.now()}`, teks: `Cari & unggah berkas PDF/RM untuk Nomor SEP ${sepStr}.`, done: false }] : []),
+                    { id: `chk-${idx}-1-${Date.now()}`, teks: `Tindak lanjuti catatan BPJS: ${alasan}`, done: false }
                   ]
                 : []
             });
           });
 
           if (!parsedClaims.length) {
-            showToast('Tidak ditemukan baris dengan Nomor SEP yang valid di file tersebut.');
+            showToast('Tidak ditemukan baris dengan Nomor SEP yang valid pada file tersebut.');
             return;
           }
 
           claims = parsedClaims;
           selectedId = claims[0].id;
+          excelFileName = file.name;
           activeFilter = 'all';
           searchQuery = '';
           document.getElementById('search-sep').value = '';
-          document.getElementById('excel-active-filename').textContent = `Berkas: ${file.name} (${claims.length} baris)`;
-          document.getElementById('excel-upload-hint').textContent = `Berhasil memuat ${claims.length} Nomor SEP dari ${file.name}`;
-          document.getElementById('excel-parse-status').textContent = `${claims.length} SEP Terbaca`;
-          document.getElementById('ingest-pending-badge').textContent = `${claims.length} Pending`;
-          btnResetDemo.classList.remove('hidden');
-
+          saveState();
           renderIngestPreview();
           updateBadgeCounts();
           refreshIcons();
-          showToast(`Excel terbaca: ${claims.length} Nomor SEP siap dicocokkan dengan OCR!`);
+          showToast(`Berhasil memuat ${claims.length} Nomor SEP dari ${file.name}!`);
         } catch (err) {
-          showToast('Gagal membaca file Excel. Pastikan formatnya .xlsx, .xls, atau .csv.');
+          showToast('Gagal membaca file. Pastikan formatnya .xlsx, .xls, atau .csv yang valid.');
         }
       };
       reader.readAsArrayBuffer(file);
     }
 
-    btnPickExcel.addEventListener('click', (e) => {
+    function syncClaimsWithRmFiles(showNotification = true) {
+      let totalMatchedClaims = 0;
+      claims.forEach(c => {
+        const matched = getMatchedFilesForSep(c.sep);
+        if (matched.length > 0) {
+          c.dokumenRM = matched.map(f => ({ nama: f.name, status: 'lengkap' }));
+          totalMatchedClaims++;
+        }
+      });
+      saveState();
+      renderIngestPreview();
+      if (showNotification) {
+        showToast(`Pencocokan selesai: ${totalMatchedClaims} dari ${claims.length} SEP memiliki berkas RM yang cocok.`);
+      }
+    }
+
+    document.getElementById('btn-pick-excel').addEventListener('click', (e) => {
       e.stopPropagation();
       excelFileInput.click();
     });
-
     excelDropzone.addEventListener('click', (e) => {
       if (e.target.closest('#btn-download-template')) return;
       excelFileInput.click();
     });
-
     excelFileInput.addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handleExcelFile(e.target.files[0]);
-      }
+      if (e.target.files && e.target.files[0]) handleExcelFile(e.target.files[0]);
       excelFileInput.value = '';
     });
-
     excelDropzone.addEventListener('dragover', (e) => {
       e.preventDefault();
       excelDropzone.classList.add('border-emerald-600', 'bg-emerald-100/70');
     });
-
     excelDropzone.addEventListener('dragleave', () => {
       excelDropzone.classList.remove('border-emerald-600', 'bg-emerald-100/70');
     });
-
     excelDropzone.addEventListener('drop', (e) => {
       e.preventDefault();
       excelDropzone.classList.remove('border-emerald-600', 'bg-emerald-100/70');
@@ -775,89 +968,79 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
       }
     });
 
-    btnDownloadTemplate.addEventListener('click', (e) => {
+    document.getElementById('btn-download-template').addEventListener('click', (e) => {
       e.stopPropagation();
-      const sampleRows = claims.map(c => ({
-        'Nomor SEP': c.sep,
-        'Nama Pasien': c.pasien,
-        'ICD-10': c.icd10,
-        'INA-CBG': c.inacbg,
-        'Tarif Klaim': c.tarif,
-        'Alasan Pending BPJS': c.alasanPending
-      }));
-      if (typeof XLSX !== 'undefined') {
-        const ws = XLSX.utils.json_to_sheet(sampleRows);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Pending_BPJS');
-        XLSX.writeFile(wb, 'Template_Pending_BPJS_Demo.xlsx');
-        showToast('Template Excel BPJS berhasil diunduh!');
-      } else {
+      if (typeof XLSX === 'undefined') {
         showToast('Library Excel belum termuat.');
+        return;
       }
+      const templateRows = [{
+        'Nomor SEP': '0123R0010126V000001',
+        'Nama Pasien': 'Inisial Pasien',
+        'Poli / Kelas': 'Rawat Inap - Kelas 2',
+        'Tgl Masuk': '01/12/2026',
+        'Tgl Keluar': '04/12/2026',
+        'ICD-10': 'J18.9',
+        'INA-CBG': 'J-4-16-II',
+        'Tarif Klaim': 6450000,
+        'Alasan Pending BPJS': 'Contoh format: lampirkan bukti penunjang sesuai catatan verifikator.'
+      }];
+      const ws = XLSX.utils.json_to_sheet(templateRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Pending_BPJS');
+      XLSX.writeFile(wb, 'Template_Pending_BPJS.xlsx');
+      showToast('Template Excel BPJS berhasil diunduh.');
     });
 
-    btnResetDemo.addEventListener('click', () => {
-      claims = JSON.parse(JSON.stringify(initialClaims));
-      selectedId = claims[0].id;
-      activeFilter = 'all';
-      document.getElementById('excel-active-filename').textContent = 'Berkas: Telaah_Pending_Desember_2026.xlsx (Simulasi)';
-      document.getElementById('excel-upload-hint').textContent = 'Klik atau tarik file Excel dari BPJS ke sini untuk dicocokkan via SEP & OCR';
-      document.getElementById('excel-parse-status').textContent = 'Siap Dicocokkan';
-      document.getElementById('ingest-pending-badge').textContent = `${claims.length} Pending`;
-      btnResetDemo.classList.add('hidden');
-      renderIngestPreview();
-      updateBadgeCounts();
-      showToast('Kembali menggunakan 6 data contoh demo.');
-    });
-
-    let ocrInterval = null;
     document.getElementById('btn-run-match').addEventListener('click', () => {
-      const wrap = document.getElementById('ocr-match-wrap');
-      const bar = document.getElementById('ocr-match-bar');
-      const pctEl = document.getElementById('ocr-match-pct');
-      const txtEl = document.getElementById('ocr-match-text');
-      wrap.classList.remove('hidden');
-      if (ocrInterval) clearInterval(ocrInterval);
-
-      const steps = [
-        'Membaca daftar Nomor SEP dari Excel BPJS...',
-        'Mencocokkan dengan hasil indeks OCR Rekam Medis...',
-        'Memilah Skenario A (Sanggahan) vs Skenario B (Perbaikan RM)...',
-        'Menyusun draf jawaban otomatis...'
-      ];
-      let pct = 0;
-      bar.style.width = '0%';
-      pctEl.textContent = '0%';
-      ocrInterval = setInterval(() => {
-        pct = Math.min(100, pct + 15);
-        bar.style.width = pct + '%';
-        pctEl.textContent = pct + '%';
-        const idx = Math.min(steps.length - 1, Math.floor((pct / 100) * steps.length));
-        txtEl.textContent = steps[idx];
-        if (pct >= 100) {
-          clearInterval(ocrInterval);
-          ocrInterval = null;
-          const nSanggah = claims.filter(c => c.skenario === 'sanggahan').length;
-          const nPerbaikan = claims.filter(c => c.skenario === 'perbaikan').length;
-          showToast(`Pencocokan selesai: ${nSanggah} Sanggahan, ${nPerbaikan} Perbaikan RM.`);
-          setTimeout(() => switchTab('review'), 250);
-        }
-      }, 90);
+      if (claims.length === 0) {
+        showToast('Unggah file Excel pending BPJS atau tambahkan SEP manual terlebih dahulu.');
+        return;
+      }
+      if (rmFiles.length > 0) {
+        syncClaimsWithRmFiles(true);
+      } else {
+        showToast(`Membuka ${claims.length} SEP di halaman Review.`);
+      }
+      switchTab('review');
     });
 
     function renderIngestPreview() {
       const container = document.getElementById('ingest-preview-list');
-      container.innerHTML = claims.map(c => `
-        <div class="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
-          <div class="min-w-0">
-            <div class="font-mono font-semibold text-slate-800 truncate">${escapeHtml(c.sep)}</div>
-            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.icd10)}</div>
+      const fileLabel = document.getElementById('excel-active-filename');
+      const statusLabel = document.getElementById('excel-parse-status');
+      const badge = document.getElementById('ingest-pending-badge');
+      const hint = document.getElementById('excel-upload-hint');
+
+      badge.textContent = `${claims.length} Pending`;
+      if (claims.length === 0) {
+        fileLabel.textContent = 'Belum ada file Excel dimuat';
+        statusLabel.textContent = 'Menunggu';
+        statusLabel.className = 'text-slate-400';
+        hint.textContent = 'Klik atau tarik file Excel daftar pending ke sini';
+        container.innerHTML = `<div class="p-5 text-center text-xs text-slate-400">Unggah file Excel/CSV pending BPJS atau klik <strong>+ Tambah Manual</strong> untuk mulai menelaah klaim.</div>`;
+        return;
+      }
+
+      fileLabel.textContent = excelFileName ? `Berkas: ${excelFileName} (${claims.length} baris)` : `Data aktif: ${claims.length} SEP`;
+      statusLabel.textContent = `${claims.length} SEP Siap`;
+      statusLabel.className = 'text-emerald-700';
+      if (excelFileName) hint.textContent = `Aktif: ${excelFileName} (${claims.length} Nomor SEP)`;
+
+      container.innerHTML = claims.map(c => {
+        const matchCount = getMatchedFilesForSep(c.sep).length;
+        return `
+          <div class="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
+            <div class="min-w-0">
+              <div class="font-mono font-semibold text-slate-800 truncate">${escapeHtml(c.sep)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.icd10)} · ${formatRupiah(c.tarif)}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+              matchCount > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+            }">${matchCount > 0 ? `${matchCount} file cocok` : '0 file RM'}</span>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
-            c.skenario === 'sanggahan' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-          }">${c.skenario === 'sanggahan' ? 'Cocok • Sanggah' : 'Cocok • Perbaiki'}</span>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     // ---------- TAB 2: REVIEW PER SEP ----------
@@ -868,11 +1051,12 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
         if (activeFilter === 'selesai' && c.statusReview !== 'selesai') return false;
         if (searchQuery) {
           const q = searchQuery.toLowerCase();
-          const hit = c.sep.toLowerCase().includes(q) ||
-                      c.pasien.toLowerCase().includes(q) ||
-                      c.icd10.toLowerCase().includes(q) ||
-                      c.alasanPending.toLowerCase().includes(q);
-          if (!hit) return false;
+          return (
+            c.sep.toLowerCase().includes(q) ||
+            c.pasien.toLowerCase().includes(q) ||
+            c.icd10.toLowerCase().includes(q) ||
+            c.alasanPending.toLowerCase().includes(q)
+          );
         }
         return true;
       });
@@ -885,10 +1069,32 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
       if (allBtn) allBtn.textContent = `Semua (${claims.length})`;
     }
 
+    function updateFilterButtonStyles() {
+      const styleMap = {
+        all: { active: 'bg-slate-900 text-white', idle: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
+        sanggahan: { active: 'bg-emerald-600 text-white', idle: 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' },
+        perbaikan: { active: 'bg-amber-600 text-white', idle: 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100' },
+        selesai: { active: 'bg-teal-600 text-white', idle: 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100' }
+      };
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const f = btn.dataset.filter;
+        const cfg = styleMap[f] || styleMap.all;
+        btn.className = `filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeFilter === f ? cfg.active : cfg.idle}`;
+      });
+    }
+
     function renderSepList() {
+      const reuploadBanner = document.getElementById('reupload-rm-banner');
+      reuploadBanner.classList.toggle('hidden', !(claims.length > 0 && rmFiles.length === 0));
+
       const filtered = getFilteredClaims();
       document.getElementById('list-count').textContent = filtered.length + ' item';
       const listEl = document.getElementById('sep-list');
+
+      if (claims.length === 0) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">Belum ada klaim pending. Unggah Excel di tab <strong>Import &amp; Match</strong> atau klik <strong>Tambah SEP</strong>.</div>`;
+        return;
+      }
 
       if (filtered.length === 0) {
         listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">Tidak ada klaim SEP yang cocok dengan filter.</div>`;
@@ -901,10 +1107,9 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
 
       listEl.innerHTML = filtered.map(c => {
         const isSelected = c.id === selectedId;
-        const badgeCls = c.skenario === 'sanggahan'
-          ? 'bg-emerald-100 text-emerald-700'
-          : 'bg-amber-100 text-amber-800';
+        const badgeCls = c.skenario === 'sanggahan' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800';
         const badgeLabel = c.skenario === 'sanggahan' ? 'Sanggahan' : 'Perbaikan RM';
+        const matchedCount = getMatchedFilesForSep(c.sep).length;
         return `
           <button data-select-id="${c.id}" class="sep-row w-full text-left px-4 py-3.5 transition-colors border-l-4 ${
             isSelected ? 'bg-teal-50/70 border-teal-600' : 'border-transparent hover:bg-slate-50'
@@ -915,10 +1120,11 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
             </div>
             <div class="text-xs text-slate-700 font-medium truncate">${escapeHtml(c.pasien)}</div>
             <div class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(c.icd10)}</div>
-            <div class="flex items-center justify-between mt-2 text-[11px]">
+            <div class="flex items-center justify-between mt-2 text-[11px] gap-2">
               <span class="font-semibold text-slate-700">${formatRupiah(c.tarif)}</span>
+              <span class="text-slate-400">${matchedCount} file RM</span>
               <span class="${c.statusReview === 'selesai' ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">
-                ${c.statusReview === 'selesai' ? '✓ Siap Ekspor' : 'Menunggu Review'}
+                ${c.statusReview === 'selesai' ? '✓ Siap Ekspor' : 'Draft'}
               </span>
             </div>
           </button>
@@ -938,14 +1144,15 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
       const detailEl = document.getElementById('sep-detail');
       const c = claims.find(x => x.id === selectedId);
       if (!c) {
-        detailEl.innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Pilih nomor SEP di sebelah kiri untuk meninjau hasil pencocokan.</div>`;
+        detailEl.innerHTML = `<div class="p-10 text-center text-sm text-slate-500">Pilih nomor SEP di sebelah kiri untuk meninjau, membuka berkas RM, dan menyunting draf jawaban.</div>`;
         return;
       }
 
       const isSanggah = c.skenario === 'sanggahan';
+      const liveMatchedFiles = getMatchedFilesForSep(c.sep);
       const headerBadge = isSanggah
-        ? `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Skenario A: Ada Dasar Kuat (Buat Sanggahan)</span>`
-        : `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 inline-flex items-center gap-1"><i data-lucide="wrench" class="w-3.5 h-3.5"></i> Skenario B: Kekurangan Internal (Perbaiki RM)</span>`;
+        ? `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Skenario A: Sanggahan</span>`
+        : `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 inline-flex items-center gap-1"><i data-lucide="wrench" class="w-3.5 h-3.5"></i> Skenario B: Perbaikan RM</span>`;
 
       const checklistHtml = !isSanggah ? `
         <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-2.5">
@@ -953,15 +1160,34 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
             <i data-lucide="list-checks" class="w-4 h-4"></i> Checklist Perbaikan Rekam Medis Internal
           </div>
           <div class="space-y-2">
-            ${c.checklistPerbaikan.map(item => `
-              <label class="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer bg-white border border-amber-200/70 rounded-lg p-2.5">
-                <input type="checkbox" data-check-id="${item.id}" class="chk-fix mt-0.5 rounded text-teal-600 focus:ring-teal-500" ${item.done ? 'checked' : ''} />
-                <span class="${item.done ? 'line-through text-slate-400' : ''}">${escapeHtml(item.teks)}</span>
-              </label>
+            ${(c.checklistPerbaikan || []).map(item => `
+              <div class="flex items-start justify-between gap-2 bg-white border border-amber-200/70 rounded-lg p-2.5">
+                <label class="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer flex-1">
+                  <input type="checkbox" data-check-id="${item.id}" class="chk-fix mt-0.5 rounded text-teal-600 focus:ring-teal-500" ${item.done ? 'checked' : ''} />
+                  <span class="${item.done ? 'line-through text-slate-400' : ''}">${escapeHtml(item.teks)}</span>
+                </label>
+                <button type="button" data-del-chk="${item.id}" class="text-slate-400 hover:text-rose-600 p-0.5 shrink-0" title="Hapus item">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
             `).join('')}
           </div>
+          <form id="add-chk-form" class="flex gap-2 pt-1">
+            <input id="add-chk-input" type="text" placeholder="Tambah item perbaikan RM..." class="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0">Tambah</button>
+          </form>
         </div>
       ` : '';
+
+      const filesHtml = liveMatchedFiles.length > 0
+        ? liveMatchedFiles.map(f => `
+            <button type="button" data-open-rm="${f.id}" class="px-2.5 py-1.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors">
+              <i data-lucide="file-check-2" class="w-3.5 h-3.5"></i>
+              <span>${escapeHtml(f.name)}</span>
+              <span class="opacity-75 underline">Buka</span>
+            </button>
+          `).join('')
+        : `<span class="text-xs text-slate-500 italic">Belum ada berkas PDF/gambar di sesi ini yang cocok dengan Nomor SEP ${escapeHtml(c.sep)}.</span>`;
 
       detailEl.innerHTML = `
         <!-- Header -->
@@ -982,101 +1208,109 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
         <!-- Scenario Banner & Toggle -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           ${headerBadge}
-          <button id="btn-switch-scenario" class="text-xs font-medium text-slate-600 hover:text-teal-700 underline underline-offset-2 self-start sm:self-auto">
+          <button id="btn-switch-scenario" type="button" class="text-xs font-medium text-slate-600 hover:text-teal-700 underline underline-offset-2 self-start sm:self-auto">
             Ubah ke ${isSanggah ? 'Skenario B (Perbaikan)' : 'Skenario A (Sanggahan)'}
           </button>
         </div>
 
-        <!-- Pending vs Evidence Grid -->
+        <!-- Pending vs Findings -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="rounded-xl bg-rose-50/70 border border-rose-200 p-3.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700 mb-1">Catatan Pending BPJS (VPK/AAK)</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700 mb-1">Catatan Pending BPJS</div>
             <p class="text-xs text-slate-800 leading-relaxed">${escapeHtml(c.alasanPending)}</p>
             <div class="mt-2 pt-2 border-t border-rose-200/70 text-[11px] text-slate-600">
-              Kode utama: <span class="font-semibold text-slate-800">${escapeHtml(c.icd10)}</span>
+              Diagnosis / ICD-10: <span class="font-semibold text-slate-800">${escapeHtml(c.icd10)}</span>
             </div>
           </div>
 
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Hasil Validasi RM &amp; PNPK</div>
-            <p class="text-xs text-slate-800 leading-relaxed">${escapeHtml(c.temuanValidasi)}</p>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-col">
+            <label for="temuan-textarea" class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Temuan Validasi RM &amp; PNPK</label>
+            <textarea id="temuan-textarea" rows="3" class="w-full flex-1 bg-white rounded-lg border border-slate-200 p-2 text-xs text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500">${escapeHtml(c.temuanValidasi)}</textarea>
           </div>
         </div>
 
-        <!-- Indexed Files -->
+        <!-- Matched Files -->
         <div>
-          <div class="text-xs font-semibold text-slate-700 mb-2">Berkas RM Terindeks untuk Nomor SEP Ini</div>
-          <div class="flex flex-wrap gap-2">
-            ${c.dokumenRM.map(d => {
-              const cls = d.status === 'lengkap'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : d.status === 'kurang'
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800';
-              const lbl = d.status === 'lengkap' ? 'Lengkap' : d.status === 'kurang' ? 'Perlu Dilengkapi' : 'Belum Ada';
-              return `
-                <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 ${cls}">
-                  <i data-lucide="${d.status === 'lengkap' ? 'file-check-2' : 'file-warning'}" class="w-3.5 h-3.5"></i>
-                  <span>${escapeHtml(d.nama)}</span>
-                  <span class="opacity-75">(${lbl})</span>
-                </div>
-              `;
-            }).join('')}
-          </div>
+          <div class="text-xs font-semibold text-slate-700 mb-2">Berkas RM Terindeks (${liveMatchedFiles.length} file cocok)</div>
+          <div class="flex flex-wrap gap-2">${filesHtml}</div>
         </div>
 
         ${checklistHtml}
 
         <!-- Draft Editor -->
         <div>
-          <div class="flex items-center justify-between mb-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <label for="draft-textarea" class="text-xs font-semibold text-slate-700">
-              ${isSanggah ? 'Draf Jawaban Telaah / Sanggahan (Otomatis, dapat disunting)' : 'Catatan Tindak Lanjut Internal'}
+              ${isSanggah ? 'Draf Jawaban Telaah / Sanggahan' : 'Catatan Tindak Lanjut Internal'}
             </label>
-            <button id="btn-copy-draft" class="text-[11px] font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1">
-              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Teks
-            </button>
+            <div class="flex items-center gap-3">
+              <button id="btn-download-draft" type="button" class="text-[11px] font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1">
+                <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Unduh .txt
+              </button>
+              <button id="btn-copy-draft" type="button" class="text-[11px] font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Teks
+              </button>
+            </div>
           </div>
-          <textarea id="draft-textarea" rows="6" class="w-full rounded-xl border border-slate-300 p-3 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500">${escapeHtml(c.drafBalikan)}</textarea>
+          <textarea id="draft-textarea" rows="7" class="w-full rounded-xl border border-slate-300 p-3 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500">${escapeHtml(c.drafBalikan)}</textarea>
         </div>
 
         <!-- Action Footer -->
         <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div class="text-[11px] text-slate-500">Perubahan draf disimpan otomatis di sesi pratinjau ini.</div>
-          <div class="flex items-center gap-2">
-            <button id="btn-toggle-approve" class="px-4 py-2 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
-              c.statusReview === 'selesai'
-                ? 'bg-slate-200 hover:bg-slate-300 text-slate-800'
-                : 'bg-teal-600 hover:bg-teal-700 text-white'
-            }">
-              <i data-lucide="${c.statusReview === 'selesai' ? 'rotate-ccw' : 'check'}" class="w-4 h-4"></i>
-              ${c.statusReview === 'selesai' ? 'Kembalikan ke Draft' : 'Setujui & Tandai Siap Ekspor'}
-            </button>
-          </div>
+          <button id="btn-delete-sep" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus SEP
+          </button>
+          <button id="btn-toggle-approve" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+            c.statusReview === 'selesai'
+              ? 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+              : 'bg-teal-600 hover:bg-teal-700 text-white'
+          }">
+            <i data-lucide="${c.statusReview === 'selesai' ? 'rotate-ccw' : 'check'}" class="w-4 h-4"></i>
+            ${c.statusReview === 'selesai' ? 'Kembalikan ke Draft' : 'Setujui & Tandai Siap Ekspor'}
+          </button>
         </div>
       `;
 
-      // Bind dynamic listeners
+      // Listeners
+      document.getElementById('temuan-textarea').addEventListener('input', (e) => {
+        c.temuanValidasi = e.target.value;
+        saveState();
+      });
+
       document.getElementById('draft-textarea').addEventListener('input', (e) => {
         c.drafBalikan = e.target.value;
+        saveState();
       });
 
       document.getElementById('btn-copy-draft').addEventListener('click', () => {
-        const text = c.drafBalikan;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => showToast('Draf disalin ke clipboard!')).catch(() => fallbackCopy(text));
+          navigator.clipboard.writeText(c.drafBalikan).then(() => showToast('Draf disalin ke clipboard.')).catch(() => fallbackCopy(c.drafBalikan));
         } else {
-          fallbackCopy(text);
+          fallbackCopy(c.drafBalikan);
         }
+      });
+
+      document.getElementById('btn-download-draft').addEventListener('click', () => {
+        const blob = new Blob([c.drafBalikan], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Sanggahan_${normalizeSep(c.sep) || 'SEP'}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Draf berhasil diunduh (.txt).');
       });
 
       document.getElementById('btn-switch-scenario').addEventListener('click', () => {
         c.skenario = isSanggah ? 'perbaikan' : 'sanggahan';
-        if (c.skenario === 'perbaikan' && c.checklistPerbaikan.length === 0) {
+        if (c.skenario === 'perbaikan' && (!c.checklistPerbaikan || c.checklistPerbaikan.length === 0)) {
           c.checklistPerbaikan = [
-            { id: 'auto-' + Date.now(), teks: 'Lengkapi dokumen pendukung yang diminta BPJS sebelum diajukan ulang.', done: false }
+            { id: 'auto-' + Date.now(), teks: `Tindak lanjuti catatan BPJS: ${c.alasanPending}`, done: false }
           ];
         }
+        saveState();
         renderSepList();
         renderSepDetail();
         showToast('Skenario berhasil diperbarui.');
@@ -1084,21 +1318,64 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
 
       document.getElementById('btn-toggle-approve').addEventListener('click', () => {
         c.statusReview = c.statusReview === 'selesai' ? 'draft' : 'selesai';
+        saveState();
         updateBadgeCounts();
         renderSepList();
         renderSepDetail();
         showToast(c.statusReview === 'selesai' ? `SEP ${c.sep} ditandai Siap Ekspor.` : `SEP ${c.sep} dikembalikan ke Draft.`);
       });
 
+      document.getElementById('btn-delete-sep').addEventListener('click', () => {
+        if (!confirm(`Hapus klaim SEP ${c.sep} dari daftar?`)) return;
+        claims = claims.filter(x => x.id !== c.id);
+        selectedId = claims.length ? claims[0].id : null;
+        saveState();
+        renderIngestPreview();
+        updateBadgeCounts();
+        renderSepList();
+        renderSepDetail();
+        showToast(`SEP ${c.sep} dihapus.`);
+      });
+
+      detailEl.querySelectorAll('[data-open-rm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = rmFiles.find(x => x.id === btn.dataset.openRm);
+          openFilePreview(target);
+        });
+      });
+
       detailEl.querySelectorAll('.chk-fix').forEach(chk => {
         chk.addEventListener('change', (e) => {
-          const item = c.checklistPerbaikan.find(i => i.id === e.target.dataset.checkId);
+          const item = (c.checklistPerbaikan || []).find(i => i.id === e.target.dataset.checkId);
           if (item) {
             item.done = e.target.checked;
+            saveState();
             renderSepDetail();
           }
         });
       });
+
+      detailEl.querySelectorAll('[data-del-chk]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          c.checklistPerbaikan = (c.checklistPerbaikan || []).filter(i => i.id !== btn.dataset.delChk);
+          saveState();
+          renderSepDetail();
+        });
+      });
+
+      const addChkForm = document.getElementById('add-chk-form');
+      if (addChkForm) {
+        addChkForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('add-chk-input');
+          const text = input.value.trim();
+          if (!text) return;
+          if (!Array.isArray(c.checklistPerbaikan)) c.checklistPerbaikan = [];
+          c.checklistPerbaikan.push({ id: 'chk-' + Date.now(), teks: text, done: false });
+          saveState();
+          renderSepDetail();
+        });
+      }
 
       refreshIcons();
     }
@@ -1110,7 +1387,7 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
       ta.select();
       try {
         document.execCommand('copy');
-        showToast('Draf disalin ke clipboard!');
+        showToast('Draf disalin ke clipboard.');
       } catch (err) {
         showToast('Gagal menyalin otomatis. Pilih teks secara manual.');
       }
@@ -1120,11 +1397,7 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
     document.querySelectorAll('.filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeFilter = btn.dataset.filter;
-        document.querySelectorAll('.filter-btn').forEach(b => {
-          const isAct = b.dataset.filter === activeFilter;
-          b.classList.toggle('ring-2', isAct);
-          b.classList.toggle('ring-teal-500', isAct);
-        });
+        updateFilterButtonStyles();
         renderSepList();
         renderSepDetail();
       });
@@ -1136,15 +1409,15 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
       renderSepDetail();
     });
 
-    // ---------- TAB 3: DASHBOARD ----------
+    // ---------- TAB 3: DASHBOARD & EXPORT ----------
     function renderDashboard() {
       const sanggahan = claims.filter(c => c.skenario === 'sanggahan');
       const perbaikan = claims.filter(c => c.skenario === 'perbaikan');
       const selesai = claims.filter(c => c.statusReview === 'selesai');
 
-      const totalNilai = claims.reduce((s, c) => s + c.tarif, 0);
-      const nilaiSanggahan = sanggahan.reduce((s, c) => s + c.tarif, 0);
-      const nilaiPerbaikan = perbaikan.reduce((s, c) => s + c.tarif, 0);
+      const totalNilai = claims.reduce((s, c) => s + (c.tarif || 0), 0);
+      const nilaiSanggahan = sanggahan.reduce((s, c) => s + (c.tarif || 0), 0);
+      const nilaiPerbaikan = perbaikan.reduce((s, c) => s + (c.tarif || 0), 0);
 
       document.getElementById('kpi-grid').innerHTML = `
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -1163,15 +1436,27 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
           <div class="text-xs text-amber-800/80 mt-1">${formatRupiah(nilaiPerbaikan)}</div>
         </div>
         <div class="bg-white rounded-2xl border border-teal-200 p-4 shadow-sm">
-          <div class="text-xs text-teal-700 font-medium">Sudah Disetujui Verifikator</div>
+          <div class="text-xs text-teal-700 font-medium">Sudah Disetujui</div>
           <div class="text-2xl font-bold text-teal-700 mt-1">${selesai.length} / ${claims.length}</div>
           <div class="text-xs text-slate-500 mt-1">Siap masuk paket ekspor</div>
         </div>
       `;
 
-      const ctx1 = document.getElementById('chart-skenario').getContext('2d');
-      if (chartSkenario) chartSkenario.destroy();
-      chartSkenario = new Chart(ctx1, {
+      const wrap1 = document.getElementById('chart-skenario-wrap');
+      const wrap2 = document.getElementById('chart-nilai-wrap');
+      if (chartSkenario) { chartSkenario.destroy(); chartSkenario = null; }
+      if (chartNilai) { chartNilai.destroy(); chartNilai = null; }
+
+      if (claims.length === 0) {
+        wrap1.innerHTML = `<p class="text-xs text-slate-400">Belum ada data klaim untuk ditampilkan.</p>`;
+        wrap2.innerHTML = `<p class="text-xs text-slate-400">Belum ada data nilai klaim untuk ditampilkan.</p>`;
+        return;
+      }
+
+      wrap1.innerHTML = `<canvas id="chart-skenario"></canvas>`;
+      wrap2.innerHTML = `<canvas id="chart-nilai"></canvas>`;
+
+      chartSkenario = new Chart(document.getElementById('chart-skenario').getContext('2d'), {
         type: 'doughnut',
         data: {
           labels: ['Skenario A: Sanggahan', 'Skenario B: Perbaikan RM'],
@@ -1188,12 +1473,10 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
         }
       });
 
-      const ctx2 = document.getElementById('chart-nilai').getContext('2d');
-      if (chartNilai) chartNilai.destroy();
-      chartNilai = new Chart(ctx2, {
+      chartNilai = new Chart(document.getElementById('chart-nilai').getContext('2d'), {
         type: 'bar',
         data: {
-          labels: ['Sanggahan (Ada Dasar)', 'Perbaikan Internal'],
+          labels: ['Sanggahan', 'Perbaikan Internal'],
           datasets: [{
             label: 'Nilai Klaim (Rp)',
             data: [nilaiSanggahan, nilaiPerbaikan],
@@ -1208,46 +1491,90 @@ Berdasarkan hasil penelaahan rekam medis dan bukti penunjang terindeks pada fold
           scales: {
             y: {
               beginAtZero: true,
-              ticks: {
-                callback: v => 'Rp ' + (v / 1000000).toFixed(1) + ' jt'
-              }
+              ticks: { callback: v => 'Rp ' + (v / 1000000).toFixed(1) + ' jt' }
             }
           }
         }
       });
     }
 
+    function buildExportRows() {
+      return claims.map(c => ({
+        'Nomor SEP': c.sep,
+        'Pasien': c.pasien,
+        'Poli / Kelas': c.poli,
+        'Tgl Masuk': c.tglMasuk,
+        'Tgl Keluar': c.tglKeluar,
+        'ICD-10': c.icd10,
+        'INA-CBG': c.inacbg,
+        'Tarif (Rp)': c.tarif,
+        'Jumlah File RM Cocok': getMatchedFilesForSep(c.sep).length,
+        'Skenario': c.skenario === 'sanggahan' ? 'Skenario A - Sanggahan' : 'Skenario B - Perbaikan RM',
+        'Status Review': c.statusReview === 'selesai' ? 'Siap Ekspor' : 'Draft',
+        'Catatan Pending BPJS': c.alasanPending,
+        'Temuan Validasi RM': c.temuanValidasi,
+        'Draf Jawaban': c.drafBalikan.replace(/\r?\n/g, ' ')
+      }));
+    }
+
+    document.getElementById('btn-export-xlsx').addEventListener('click', () => {
+      if (claims.length === 0) {
+        showToast('Tidak ada data untuk diekspor.');
+        return;
+      }
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Excel belum termuat.');
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(buildExportRows());
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Telaah');
+      XLSX.writeFile(wb, `Rekap_Telaah_Pending_BPJS_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('File rekap Excel (.xlsx) berhasil diunduh.');
+    });
+
     document.getElementById('btn-export-csv').addEventListener('click', () => {
-      const headers = ['Nomor SEP', 'Pasien', 'ICD-10', 'INA-CBG', 'Tarif (Rp)', 'Skenario', 'Status Review', 'Draf Jawaban'];
-      const rows = claims.map(c => [
-        c.sep,
-        c.pasien,
-        c.icd10,
-        c.inacbg,
-        c.tarif,
-        c.skenario === 'sanggahan' ? 'Skenario A - Sanggahan' : 'Skenario B - Perbaikan RM',
-        c.statusReview === 'selesai' ? 'Siap Ekspor' : 'Draft',
-        c.drafBalikan.replace(/\r?\n/g, ' ')
-      ]);
-      const csvContent = [headers, ...rows]
-        .map(row => row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))
-        .join('\n');
+      if (claims.length === 0) {
+        showToast('Tidak ada data untuk diekspor.');
+        return;
+      }
+      const rows = buildExportRows();
+      const headers = Object.keys(rows[0]);
+      const csvContent = '\uFEFF' + [
+        headers.join(','),
+        ...rows.map(r => headers.map(h => '"' + String(r[h] ?? '').replace(/"/g, '""') + '"').join(','))
+      ].join('\n');
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'rekap_telaah_pending_bpjs_demo.csv';
+      a.download = `Rekap_Telaah_Pending_BPJS_${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('File rekap CSV berhasil diunduh!');
+      showToast('File rekap CSV (UTF-8) berhasil diunduh.');
+    });
+
+    document.getElementById('btn-clear-all').addEventListener('click', () => {
+      if (!confirm('Hapus seluruh data klaim yang tersimpan di browser ini? Tindakan ini tidak dapat dibatalkan.')) return;
+      claims = [];
+      excelFileName = '';
+      selectedId = null;
+      saveState();
+      renderIngestPreview();
+      updateBadgeCounts();
+      renderDashboard();
+      showToast('Seluruh data klaim telah dihapus.');
     });
 
     // ---------- INIT ----------
+    loadState();
+    renderRmPreview();
     renderIngestPreview();
     updateBadgeCounts();
+    updateFilterButtonStyles();
     refreshIcons();
   </script>
 </body>
