@@ -1,1 +1,15 @@
-streamlit>=1.32.0
+fastapi>=0.115.0
+
+uvicorn>=0.30.0
+
+python-multipart>=0.0.9
+
+pymupdf>=1.24.0
+
+httpx>=0.27.0
+
+# Opsional untuk OCR PDF hasil scan (perlu install Tesseract OCR di OS):
+
+pytesseract>=0.3.13
+
+pillow>=10.0.0
